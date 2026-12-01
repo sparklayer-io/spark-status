@@ -6,6 +6,7 @@ import {
   parseIncident,
   plainText,
   renderFeed,
+  renderHome,
   renderLlms,
   renderSitemap,
   serviceStatus,
@@ -96,4 +97,33 @@ test('search and AI files: sitemap, feed and llms.txt say what the page says', (
   assert.match(llms, /SparkLayer API: Working normally/);
   assert.match(llms, /## Ongoing incidents\n\n### Down/);
   assert.equal(plainText(open.updates[0].html), 'Email support@sparklayer.io or see NCSC (https://www.ncsc.gov.uk).');
+});
+
+test('"Last updated" moves on every hour while everything is working, not during an incident', () => {
+  const now = new Date('2026-12-01T09:43:00Z');
+  const resolved = parseIncident(
+    file('title: Was down\nimpact: major\naffects: [all]', '## 2026-10-22 09:45 · Resolved\nBack.'),
+    'old',
+    ids,
+  );
+  const ok = renderHome({ services, incidents: [resolved], now });
+  assert.match(ok, /Last updated <time datetime="2026-12-01T09:00:00.000Z" data-hourly>/);
+  // an update after the top of the hour wins
+  const late = parseIncident(
+    file('title: Was slow\nimpact: minor\naffects: [api]', '## 2026-12-01 09:20 · Resolved\nFine.'),
+    'late',
+    ids,
+  );
+  assert.match(renderHome({ services, incidents: [late], now }), /datetime="2026-12-01T09:20:00.000Z" data-hourly/);
+  // no incidents ever: still dated
+  assert.match(renderHome({ services, incidents: [], now }), /Last updated <time datetime="2026-12-01T09:00:00.000Z" data-hourly>/);
+  // an open incident keeps the time of its last real update
+  const open = parseIncident(
+    file('title: Down\nimpact: major\naffects: [all]', '## 2026-12-01 08:10 · Investigating\nLooking.'),
+    'open',
+    ids,
+  );
+  const bad = renderHome({ services, incidents: [open], now });
+  assert.match(bad, /Last updated <time datetime="2026-12-01T08:10:00.000Z">/);
+  assert.doesNotMatch(bad, /data-hourly/);
 });

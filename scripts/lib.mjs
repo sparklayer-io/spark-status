@@ -203,6 +203,16 @@ const UK = new Intl.DateTimeFormat('en-GB', {
 /** A time, shown in UK time in the HTML and in the reader's own time once the page loads. */
 const when = (d, cls = '') =>
   d ? `<time datetime="${d.toISOString()}"${cls ? ` class="${cls}"` : ''}>${esc(UK.format(d))}</time>` : '';
+// While everything is working, "Last updated" moves on every hour (Chris, 1 Dec 2026: a weeks-old date
+// reads as if nobody is watching). It's the latest of the last update and the top of the hour, at build
+// time here and again in the reader's browser (local-time.js), so it never shows an earlier time than an update.
+// During an incident it stays the time of the last real update.
+const hourly = (last, now) => {
+  const top = new Date(now);
+  top.setUTCMinutes(0, 0, 0);
+  const d = last && last > top ? last : top;
+  return `<time datetime="${d.toISOString()}" data-hourly>${esc(UK.format(d))}</time>`;
+};
 const ago = (from, to) => {
   const m = Math.max(1, Math.round((to - from) / 60000));
   if (m < 60) return `${m} min`;
@@ -351,7 +361,13 @@ export function renderHome({ services, incidents, now = new Date(), pastDays = 3
       level === 'ok'
         ? 'All SparkLayer services are working as expected.'
         : 'We’re sorry for the disruption. Our team is working on it, and the latest update is just below.'
-    }${lastChange ? ` <span class="hero-updated">Last updated ${when(lastChange)}</span>` : ''}</p>
+    }${
+      level === 'ok'
+        ? ` <span class="hero-updated">Last updated ${hourly(lastChange, now)}</span>`
+        : lastChange
+          ? ` <span class="hero-updated">Last updated ${when(lastChange)}</span>`
+          : ''
+    }</p>
   </div>
 </section>
 
